@@ -1,0 +1,10 @@
+[Unit]
+Description=Duyệt đề xuất: sao lưu database, file báo giá và .env
+After=postgresql.service
+
+[Service]
+Type=oneshot
+# Cấu hình nằm ở /etc/default/key-sign-backup, script tự đọc
+ExecStart=/usr/local/sbin/key-sign-backup
+Nice=10
+IOSchedulingClass=idle

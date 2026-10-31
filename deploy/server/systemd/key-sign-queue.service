@@ -1,0 +1,25 @@
+[Unit]
+Description=Duyệt đề xuất: hàng đợi gửi email
+After=network-online.target postgresql.service
+Wants=network-online.target
+# Chưa triển khai bản nào thì bỏ qua; key-sign-deploy khởi động lại sau mỗi lần triển khai
+ConditionPathExists=/var/www/key-sign/current/artisan
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/key-sign/current
+ExecStart=/usr/bin/php /var/www/key-sign/current/artisan queue:work --tries=3 --backoff=60 --max-time=3600 --sleep=3
+Restart=always
+RestartSec=5
+# queue:work tự dừng sau khi xong việc đang làm khi nhận SIGTERM
+TimeoutStopSec=90
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

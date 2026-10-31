@@ -30,7 +30,7 @@ Ngưỡng nằm trong màn hình **Quản trị › Ngưỡng duyệt**, sửa �
 - **Ký duyệt bằng mã mới:** mã đã dùng không dùng lại được.
 - **Tách quyền:** người lập không tự duyệt; một người không duyệt hai cấp của cùng một phiếu.
 - **Khóa sau khi nộp:** nội dung và file báo giá bị khóa khi phiếu đã nộp.
-- **Nhật ký chỉ ghi thêm:** database chặn sửa/xóa. Mỗi dòng lưu nội dung phiếu và SHA-256 từng file lúc ký, nối chuỗi băm với dòng trước. `php artisan approvals:verify` (tự chạy 2h sáng) phát hiện mọi chỉnh sửa.
+- **Nhật ký chỉ ghi thêm:** database chặn sửa/xóa. Trên máy chủ, app chạy bằng một role PostgreSQL không có quyền sửa/xóa nhật ký và không tắt được trigger. Mỗi dòng lưu nội dung phiếu và SHA-256 từng file lúc ký, nối chuỗi băm với dòng trước. `php artisan approvals:verify` (tự chạy 2h sáng) phát hiện mọi chỉnh sửa.
 - **File báo giá:** nằm ngoài thư mục web, chỉ người được xem phiếu mới tải được, kiểm tra loại file theo nội dung thật.
 - **Không gọi CDN hay dịch vụ ngoài:** có header bảo mật (CSP, chống nhúng iframe, nosniff).
 
@@ -61,7 +61,7 @@ Mở http://127.0.0.1:8000. `DemoSeeder` tạo 3 chung cư, 6 phiếu ở đủ 
 | `ha@demo.test` | Duyệt cấp 3 |
 | `hung@demo.test` | Duyệt cấp 4 |
 
-Kiểm thử (cần database `key_sign_test`, xem `phpunit.xml`):
+Kiểm thử (cần database `key_sign_test`, xem `phpunit.xml`; test tách quyền database cần thêm role `key_sign_runtime_test`, cách tạo ghi trong `tests/Feature/DeploymentTest.php`, thiếu thì test đó tự bỏ qua):
 
 ```bash
 php artisan test
@@ -69,37 +69,19 @@ php artisan test
 
 ## Triển khai lên máy chủ
 
-1. Máy chủ Linux với:
-   - PHP 8.3 (extension `pdo_pgsql`, `intl`, `mbstring`, `gd`, `zip`, `bcmath`, `fileinfo`);
-   - PostgreSQL 16 trở lên;
-   - Nginx hoặc Caddy có **HTTPS**.
-2. Cài gói:
-   ```bash
-   composer install --no-dev --optimize-autoloader
+Bộ triển khai cho Ubuntu 24.04 LTS (VPS hoặc máy chủ nội bộ) nằm trong `deploy/`; hướng dẫn đầy đủ ở [deploy/README.md](deploy/README.md). Tóm tắt, chạy từ PowerShell trong thư mục dự án:
+
+1. Dựng máy chủ một lần (HTTPS, database, tường lửa, sao lưu mỗi đêm):
+   ```powershell
+   .\deploy\push.ps1 -Server root@<IP máy chủ> -Setup -Domain <tên miền> -Email <email quản trị>
    ```
-3. Tạo `.env` từ `.env.example`:
-   - `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL=https://...`;
-   - `DB_*`;
-   - `MAIL_*` (SMTP thật);
-   - để trống `DEMO_PASSWORD`.
-4. Tạo khóa ứng dụng:
-   ```bash
-   php artisan key:generate
+2. Mỗi lần có bản mới (chỉ gửi code đã commit; bản mới không chạy được thì tự quay về bản cũ):
+   ```powershell
+   .\deploy\push.ps1 -Server keysign@<tên miền>
    ```
-   **Sao lưu `APP_KEY`:** khóa bí mật 2FA được mã hóa bằng nó; mất `APP_KEY` thì mọi người phải cài lại 2FA.
-5. Tạo bảng, nạp ngưỡng duyệt và tạo admin đầu tiên:
-   ```bash
-   php artisan migrate --force && php artisan db:seed --force
+3. Lần đầu, tạo tài khoản quản trị:
+   ```powershell
+   ssh -t keysign@<tên miền> key-sign-deploy admin
    ```
-   ```bash
-   php artisan app:create-admin
-   ```
-6. Tối ưu:
-   ```bash
-   php artisan optimize && php artisan filament:optimize
-   ```
-7. Chạy nền bằng systemd:
-   - `php artisan queue:work --tries=3` để gửi email;
-   - cron `* * * * * php artisan schedule:run` để kiểm tra nhật ký hằng đêm.
-8. Sao lưu hằng ngày: `pg_dump`, thư mục `storage/app/private` (file báo giá) và `.env`.
-9. Tách 2 role PostgreSQL: role chủ bảng chỉ dùng để chạy migration; app kết nối bằng role chỉ có quyền đọc/ghi dữ liệu. Khi đó, kể cả khi app bị chiếm quyền, cũng không tắt được trigger bảo vệ nhật ký.
+
+**Sao lưu `APP_KEY`** (có trong bản sao lưu mỗi đêm): khóa bí mật 2FA được mã hóa bằng nó; mất `APP_KEY` thì mọi người phải cài lại 2FA.

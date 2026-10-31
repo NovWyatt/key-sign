@@ -1,0 +1,15 @@
+[Unit]
+Description=Duyệt đề xuất: chạy việc theo lịch (schedule:run)
+After=postgresql.service
+ConditionPathExists=/var/www/key-sign/current/artisan
+
+[Service]
+Type=oneshot
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/key-sign/current
+ExecStart=/usr/bin/php /var/www/key-sign/current/artisan schedule:run --no-interaction
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectHome=yes

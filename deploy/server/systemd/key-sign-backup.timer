@@ -1,0 +1,11 @@
+[Unit]
+Description=Duyệt đề xuất: sao lưu lúc 1h30 sáng mỗi ngày
+
+[Timer]
+OnCalendar=*-*-* 01:30:00
+RandomizedDelaySec=10min
+# Máy tắt lúc 1h30 thì sao lưu ngay khi bật lại
+Persistent=true
+
+[Install]
+WantedBy=timers.target

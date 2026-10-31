@@ -1,6 +1,6 @@
 # Duyệt đề xuất (key-sign)
 
-App web nội bộ của tổng công ty quản lý các dự án chung cư: dự án lập đề xuất mua/sửa (nội dung, số tiền, **bắt buộc kèm file báo giá**), phiếu được duyệt tuần tự 1–4 cấp theo số tiền. Hướng dẫn cho người dùng và checklist triển khai nằm trong `README.md`.
+App web nội bộ của tổng công ty quản lý các dự án chung cư: dự án lập đề xuất mua/sửa (nội dung, số tiền, **bắt buộc kèm file báo giá**), phiếu được duyệt tuần tự 1–4 cấp theo số tiền. Hướng dẫn cho người dùng nằm trong `README.md`, triển khai máy chủ trong `deploy/README.md`.
 
 ## Stack
 
@@ -16,6 +16,9 @@ Laravel 13 (PHP 8.3) · Filament 5 (Livewire) · PostgreSQL 18 · PHPUnit 12. H�
 - `.claude/launch.json` có cấu hình `key-sign` để mở bằng trình duyệt tích hợp.
 - `php` chỉ có trong PATH của PowerShell/cmd (shim Larabox), Bash không thấy.
 - Cache Composer đặt ở `D:\Repo\.cache` (ổ C chỉ dành cho Windows): `$env:COMPOSER_CACHE_DIR='D:\Repo\.cache\composer'`.
+- `DeploymentTest` cần role `key_sign_runtime_test` (NOLOGIN, `key_sign` được `SET ROLE` sang); đã tạo trên máy Wyatt, thiếu thì 2 test tách quyền tự bỏ qua. Superuser `postgres` của Larabox vào được không cần mật khẩu.
+- Rà script bash trong `deploy/server` bằng ShellCheck: `D:\Repo\.cache\shellcheck\shellcheck.exe --shell=bash deploy\server\*.sh` (cài 2026-10-31; `D:\Program Files` cần quyền quản trị nên để ở đây).
+- `deploy/push.ps1` phải giữ BOM UTF-8: Windows PowerShell 5.1 đọc sai tiếng Việt trong file `.ps1` không có BOM.
 
 ## Kiến trúc
 
@@ -26,6 +29,10 @@ Laravel 13 (PHP 8.3) · Filament 5 (Livewire) · PostgreSQL 18 · PHPUnit 12. H�
 - `app/Services/ProposalNotifier.php`: chuông Filament (ngay) và email (qua hàng đợi), bọc `rescue()` nên lỗi gửi không làm hỏng việc duyệt.
 - `Proposal::scopeVisibleTo()` và `scopeAwaitingDecisionBy()` là nguồn sự thật cho "ai thấy" và "ai duyệt"; `ProposalPolicy` và `ProposalResource::getEloquentQuery()` dùng lại chúng.
 - Màn hình: `app/Filament/Resources/*`; màn hình quản trị dùng trait `AdminOnly`. Trang chi tiết phiếu (`ViewProposal`) chứa các nút thao tác; view tiến trình và nhật ký ở `resources/views/filament/proposals/`.
+- Triển khai (`deploy/`): Ubuntu, bản phát hành kiểu `releases/` + symlink `current`, `shared/.env` và `shared/storage` dùng chung. Hai role PostgreSQL:
+  - `keysign` chủ bảng, chỉ chạy migration qua kết nối `pgsql_owner` (Unix socket, xác thực peer, không mật khẩu);
+  - `keysign_app` là role app dùng khi chạy; `php artisan db:grant-runtime` (`GrantRuntimeAccess`) cấp quyền cho nó sau mỗi lần migrate.
+  `/up` đọc database (listener `DiagnosingHealth` trong `AppServiceProvider`); `key-sign-deploy` dựa vào đó để tự quay lui. `approvals:verify` thấy nhật ký bị sửa thì báo chuông và email cho quản trị viên đang hoạt động.
 
 ## Quy tắc duyệt
 
@@ -44,6 +51,11 @@ Mặc định Claude chọn khi Wyatt giao "làm hết" (chưa được xác nh�
 - Mọi chuỗi người dùng nhập khi hiển thị dạng HTML phải `e()` trước (ví dụ mô tả: `nl2br(e(...))`).
 - Không tải gì từ CDN hay dịch vụ ngoài: font hệ thống, ảnh đại diện chữ cái tạo tại chỗ (`InitialsAvatarProvider`). CSP trong `SecurityHeaders` chặn mọi nguồn ngoài.
 - Không cài Laravel Boost (bộ khung có đề nghị, đã bỏ qua).
+- Giữ cho bộ triển khai chạy đúng:
+  - Bảng mới cũng phải chỉ ghi thêm thì thêm tên vào `GrantRuntimeAccess::APPEND_ONLY`.
+  - `DatabaseSeeder` chạy ở **mỗi** lần triển khai: phải chạy lại được nhiều lần và không ghi đè dữ liệu quản trị viên đã sửa.
+  - Quay lui không lùi database: migration phải tương thích với code cũ (xóa/đổi tên cột thì tách 2 lần triển khai).
+  - Máy chủ cache config: không gọi `env()` ngoài `config/`. Lịch chạy nêu giờ thì kèm `->timezone('Asia/Ho_Chi_Minh')` (app chạy UTC).
 
 ## Những điều đã vấp
 
@@ -54,4 +66,4 @@ Mặc định Claude chọn khi Wyatt giao "làm hết" (chưa được xác nh�
 
 ## Còn có thể làm
 
-Xuất PDF phiếu đã duyệt (kèm khối chữ ký và QR kiểm tra) · báo cáo chi tiêu theo dự án/tháng · ủy quyền duyệt khi vắng · ký số bằng chứng thư CA (PAdES) nếu cần giá trị pháp lý bên ngoài · triển khai production theo checklist trong `README.md`.
+Xuất PDF phiếu đã duyệt (kèm khối chữ ký và QR kiểm tra) · báo cáo chi tiêu theo dự án/tháng · ủy quyền duyệt khi vắng · ký số bằng chứng thư CA (PAdES) nếu cần giá trị pháp lý bên ngoài · triển khai thật (cần máy chủ, tên miền, SMTP; bộ triển khai đã sẵn, chưa chạy trên Ubuntu thật).
