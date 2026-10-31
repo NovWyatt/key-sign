@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "key-sign",
+      "runtimeExecutable": "C:\\Users\\Wyatt\\Larabox\\bin\\php\\8.3.33\\php.exe",
+      "runtimeArgs": ["artisan", "serve", "--host=127.0.0.1", "--port=8000", "--no-reload"],
+      "port": 8000
+    }
+  ]
+}

@@ -1,0 +1,57 @@
+# Duyệt đề xuất (key-sign)
+
+App web nội bộ của tổng công ty quản lý các dự án chung cư: dự án lập đề xuất mua/sửa (nội dung, số tiền, **bắt buộc kèm file báo giá**), phiếu được duyệt tuần tự 1–4 cấp theo số tiền. Hướng dẫn cho người dùng và checklist triển khai nằm trong `README.md`.
+
+## Stack
+
+Laravel 13 (PHP 8.3) · Filament 5 (Livewire) · PostgreSQL 18 · PHPUnit 12. Hàng đợi, cache, session dùng driver database (không Redis). Giao diện tiếng Việt, giờ hiển thị `Asia/Ho_Chi_Minh`, database lưu UTC. Panel Filament phục vụ ngay tại `/`.
+
+## Chạy trên máy Wyatt (Windows + Larabox)
+
+- PostgreSQL của Larabox phải đang chạy (cổng 5432). Cách chắc nhất là bật bằng Larabox. Có thể tự chạy:
+  `C:\Users\Wyatt\Larabox\bin\postgresql\postgresql-18.3.2\bin\pg_ctl.exe start -D C:\Users\Wyatt\Larabox\data\postgresql\data-18.3.2 -l C:\Users\Wyatt\Larabox\logs\postgresql.log`
+  nhưng nếu bật từ shell của Claude thì nó chết theo shell đó (đã xảy ra 2026-10-31; dữ liệu vẫn nguyên nhờ crash recovery).
+- Database `key_sign` (dev) và `key_sign_test` (test, `phpunit.xml` trỏ tới), role `key_sign`; mật khẩu trong `.env`.
+- `php artisan migrate --seed` · `php artisan db:seed --class=DemoSeeder` (8 tài khoản `…@demo.test`, mật khẩu `DEMO_PASSWORD` trong `.env`) · `php artisan serve` · `php artisan test` · `php vendor/bin/pint`
+- `.claude/launch.json` có cấu hình `key-sign` để mở bằng trình duyệt tích hợp.
+- `php` chỉ có trong PATH của PowerShell/cmd (shim Larabox), Bash không thấy.
+- Cache Composer đặt ở `D:\Repo\.cache` (ổ C chỉ dành cho Windows): `$env:COMPOSER_CACHE_DIR='D:\Repo\.cache\composer'`.
+
+## Kiến trúc
+
+- `app/Services/ProposalWorkflow.php`: **mọi** chuyển trạng thái phiếu (nộp, duyệt, từ chối, trả về, hủy, xóa nháp). Mỗi thao tác là một transaction, khóa dòng phiếu (`lockForUpdate`), chụp chuỗi cấp lúc nộp, cấp mã `DX-năm-số` bằng upsert nguyên tử vào `proposal_counters`.
+- `app/Services/ApprovalLog.php`: ghi và kiểm tra nhật ký băm (snapshot jsonb + SHA-256 chuẩn hóa khóa + chuỗi `prev_hash`).
+- `app/Services/AttachmentStorage.php`: nhận file đã lưu tạm, kiểm tra đuôi khớp MIME đọc từ nội dung, băm, chuyển vào `proposals/{id}/`.
+- `app/Services/SignatureConfirmation.php`: ký duyệt bằng mã TOTP mới (dùng `AppAuthentication::verifyCode` của Filament, chặn dùng lại mã).
+- `app/Services/ProposalNotifier.php`: chuông Filament (ngay) và email (qua hàng đợi), bọc `rescue()` nên lỗi gửi không làm hỏng việc duyệt.
+- `Proposal::scopeVisibleTo()` và `scopeAwaitingDecisionBy()` là nguồn sự thật cho "ai thấy" và "ai duyệt"; `ProposalPolicy` và `ProposalResource::getEloquentQuery()` dùng lại chúng.
+- Màn hình: `app/Filament/Resources/*`; màn hình quản trị dùng trait `AdminOnly`. Trang chi tiết phiếu (`ViewProposal`) chứa các nút thao tác; view tiến trình và nhật ký ở `resources/views/filament/proposals/`.
+
+## Quy tắc duyệt
+
+Số cấp lấy từ bảng `approval_rules` qua `ApprovalRule::levelsFor()`: mốc trên thuộc bậc thấp hơn (đúng 3tr → 1 cấp, 3.000.001 → 2 cấp). Người duyệt ở bảng `approvers`: `project_id` NULL là dùng chung; dự án có người riêng ở một cấp thì chỉ dùng người riêng ở cấp đó.
+
+Mặc định Claude chọn khi Wyatt giao "làm hết" (chưa được xác nhận riêng):
+- Bị trả về thì nộp lại và duyệt lại từ cấp 1, số cấp tính lại theo số tiền mới.
+- Người lập không tự duyệt; một người không duyệt hai cấp trong cùng lượt (`KEY_SIGN_DISTINCT_APPROVERS`).
+- "Chữ ký số" là chữ ký điện tử nội bộ (2FA + mã TOTP khi ký + nhật ký băm), chưa dùng chứng thư số CA.
+
+## Quy ước và an toàn
+
+- Tiền lưu `bigint` đơn vị đồng. Không dùng số thực.
+- `proposals.status/round/required_levels/current_level` không nằm trong `$fillable`; chỉ `ProposalWorkflow` đặt chúng. Model chặn sửa nội dung, và `ProposalAttachment` chặn thêm/xóa file, khi phiếu không còn là nháp hoặc bị trả về.
+- `proposal_approvals` chỉ ghi thêm: trigger chặn UPDATE/DELETE/TRUNCATE. Đừng thêm code sửa hay xóa bảng này. Test muốn thử sửa lén thì tắt trigger trong transaction (xem `ProposalWorkflowTest`).
+- Mọi chuỗi người dùng nhập khi hiển thị dạng HTML phải `e()` trước (ví dụ mô tả: `nl2br(e(...))`).
+- Không tải gì từ CDN hay dịch vụ ngoài: font hệ thống, ảnh đại diện chữ cái tạo tại chỗ (`InitialsAvatarProvider`). CSP trong `SecurityHeaders` chặn mọi nguồn ngoài.
+- Không cài Laravel Boost (bộ khung có đề nghị, đã bỏ qua).
+
+## Những điều đã vấp
+
+- Bảng `notifications` trên PostgreSQL phải có `data` kiểu `jsonb`: Filament truy vấn `data->>'format'`.
+- Avatar mặc định của Filament gọi `ui-avatars.com` (lộ tên nhân viên ra ngoài); đã thay bằng provider nội bộ.
+- Test action của Filament bị `halt()`: gửi lại bằng `setActionData([...])->callMountedAction()`, không gọi `callAction` lần hai.
+- Test luôn chạy trên `key_sign_test`; đã kiểm chứng rằng chạy test không đụng DB dev.
+
+## Còn có thể làm
+
+Xuất PDF phiếu đã duyệt (kèm khối chữ ký và QR kiểm tra) · báo cáo chi tiêu theo dự án/tháng · ủy quyền duyệt khi vắng · ký số bằng chứng thư CA (PAdES) nếu cần giá trị pháp lý bên ngoài · triển khai production theo checklist trong `README.md`.
