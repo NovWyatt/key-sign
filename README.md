@@ -18,6 +18,10 @@ Ngưỡng nằm trong màn hình **Quản trị › Ngưỡng duyệt**, sửa �
    - **Duyệt:** nhập mã 6 số mới trong ứng dụng xác thực để ký.
    - **Trả về sửa** hoặc **Từ chối:** bắt buộc ghi lý do.
 3. Người lập luôn thấy phiếu đang ở cấp nào, ai đã duyệt, lúc nào, ý kiến gì. Phiếu bị trả về thì sửa rồi nộp lại, duyệt lại từ cấp 1.
+4. **In phiếu:** nút **Xuất PDF** trên trang phiếu (phiếu đã nộp). Bản in A4 có số tiền bằng chữ, ý kiến từng cấp, hàng ô ký và mã QR.
+   - Ai cầm bản in (ví dụ kế toán) quét QR là mở được trang kiểm tra, không cần tài khoản.
+   - Trang cho biết bản in có khớp hệ thống không và có phải bản mới nhất không. Nó chỉ hiện đúng những gì đã in trên giấy.
+   - Muốn in tên công ty ở đầu phiếu thì đặt `KEY_SIGN_ORGANIZATION` trong `.env`.
 
 **Quản trị viên** quản lý dự án (ai được lập phiếu), tài khoản, người duyệt từng cấp và ngưỡng duyệt.
 - Người duyệt để trống dự án là **dùng chung toàn công ty**.
@@ -31,6 +35,7 @@ Ngưỡng nằm trong màn hình **Quản trị › Ngưỡng duyệt**, sửa �
 - **Tách quyền:** người lập không tự duyệt; một người không duyệt hai cấp của cùng một phiếu.
 - **Khóa sau khi nộp:** nội dung và file báo giá bị khóa khi phiếu đã nộp.
 - **Nhật ký chỉ ghi thêm:** database chặn sửa/xóa. Trên máy chủ, app chạy bằng một role PostgreSQL không có quyền sửa/xóa nhật ký và không tắt được trigger. Mỗi dòng lưu nội dung phiếu và SHA-256 từng file lúc ký, nối chuỗi băm với dòng trước. `php artisan approvals:verify` (tự chạy 2h sáng) phát hiện mọi chỉnh sửa.
+- **Bản in kiểm tra được:** QR mang mã băm của dòng nhật ký lúc in. Sửa số tiền hay tên người ký trên giấy thì không khớp trang kiểm tra; phiếu đã có thay đổi sau lúc in thì trang báo bản in đã cũ.
 - **File báo giá:** nằm ngoài thư mục web, chỉ người được xem phiếu mới tải được, kiểm tra loại file theo nội dung thật.
 - **Không gọi CDN hay dịch vụ ngoài:** có header bảo mật (CSP, chống nhúng iframe, nosniff).
 

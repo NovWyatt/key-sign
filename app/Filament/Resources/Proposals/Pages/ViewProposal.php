@@ -50,6 +50,12 @@ class ViewProposal extends ViewRecord
                 fn (ProposalWorkflow $workflow, string $reason) => $workflow->reject($this->proposal(), auth()->user(), $reason),
                 'Đã từ chối phiếu.'),
             EditAction::make()->label('Sửa'),
+            Action::make('pdf')
+                ->label('Xuất PDF')
+                ->icon(Heroicon::OutlinedPrinter)
+                ->color('gray')
+                ->visible(fn () => $this->proposal()->round > 0)
+                ->url(fn () => route('filament.admin.proposals.pdf', $this->proposal()), shouldOpenInNewTab: true),
             $this->cancelAction(),
             $this->deleteDraftAction(),
         ];

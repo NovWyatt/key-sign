@@ -11,6 +11,9 @@ return [
     // Chỉ dùng cho DemoSeeder trên máy dev; để trống trên máy chủ thật
     'demo_password' => env('DEMO_PASSWORD'),
 
+    // Tên đơn vị in ở đầu phiếu PDF, ví dụ "CÔNG TY CP QUẢN LÝ BẤT ĐỘNG SẢN ABC"; để trống thì không in
+    'organization' => env('KEY_SIGN_ORGANIZATION'),
+
     'attachments' => [
         // Disk private (storage/app/private), không nằm trong thư mục web
         'disk' => env('KEY_SIGN_ATTACHMENT_DISK', 'local'),

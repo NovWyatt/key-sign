@@ -33,6 +33,11 @@ Laravel 13 (PHP 8.3) · Filament 5 (Livewire) · PostgreSQL 18 · PHPUnit 12. H�
   - `keysign` chủ bảng, chỉ chạy migration qua kết nối `pgsql_owner` (Unix socket, xác thực peer, không mật khẩu);
   - `keysign_app` là role app dùng khi chạy; `php artisan db:grant-runtime` (`GrantRuntimeAccess`) cấp quyền cho nó sau mỗi lần migrate.
   `/up` đọc database (listener `DiagnosingHealth` trong `AppServiceProvider`); `key-sign-deploy` dựa vào đó để tự quay lui. `approvals:verify` thấy nhật ký bị sửa thì báo chuông và email cho quản trị viên đang hoạt động.
+- Bản in PDF (`app/Services/ProposalPdf.php`, view `resources/views/pdf/proposal.blade.php`, route `filament.admin.proposals.pdf`):
+  - dompdf (thuần PHP, font DejaVu có đủ dấu); QR bằng chillerlan/php-qrcode, xuất PNG nên cần extension `gd`.
+  - Nội dung lấy từ snapshot của dòng nhật ký mới nhất (`App\Support\ProposalDocument::asOf`), không lấy từ bảng `proposals`.
+  - QR trỏ tới `/kiem-tra/{hash}` (`VerifyPrintController`): trang công khai, giới hạn số lần gọi; dựng lại đúng nội dung đó từ mã băm và cho biết bản in khớp, đã cũ, hay nhật ký bị sửa.
+  - Số tiền bằng chữ: `Money::words()` đọc "lẻ" (105 → một trăm lẻ năm), "nghìn", "mốt/tư/lăm".
 
 ## Quy tắc duyệt
 
@@ -63,7 +68,10 @@ Mặc định Claude chọn khi Wyatt giao "làm hết" (chưa được xác nh�
 - Avatar mặc định của Filament gọi `ui-avatars.com` (lộ tên nhân viên ra ngoài); đã thay bằng provider nội bộ.
 - Test action của Filament bị `halt()`: gửi lại bằng `setActionData([...])->callMountedAction()`, không gọi `callAction` lần hai.
 - Test luôn chạy trên `key_sign_test`; đã kiểm chứng rằng chạy test không đụng DB dev.
+- dompdf không ngắt trang giữa một ô bảng: chữ dài trong `<td>` bị đẩy sang trang sau rồi **cắt mất**. Văn bản dài (mô tả) phải nằm trong `<div>`, không trong bảng. Đổi mẫu PDF thì thử lại với mô tả 5000 ký tự; phiếu 4 cấp nên vừa một trang A4.
+- `composer` của Larabox chạy qua cmd nên mất ký tự `^` trong ràng buộc phiên bản: dùng `~` (ví dụ `"dompdf/dompdf:~3.1"`). `composer require` ở đây có thể mất hơn 5 phút.
+- Pane trình duyệt tích hợp không xem được PDF (coi là file tải về và bật hộp thoại lưu cho Wyatt): kiểm tra route PDF bằng `fetch` trong trang. Trình xem PDF của Chromium thật hiển thị được cả với CSP chung (`object-src 'none'`) lẫn CSP `sandbox` của file báo giá (đã thử 2026-10-31).
 
 ## Còn có thể làm
 
-Xuất PDF phiếu đã duyệt (kèm khối chữ ký và QR kiểm tra) · báo cáo chi tiêu theo dự án/tháng · ủy quyền duyệt khi vắng · ký số bằng chứng thư CA (PAdES) nếu cần giá trị pháp lý bên ngoài · triển khai thật (cần máy chủ, tên miền, SMTP; bộ triển khai đã sẵn, chưa chạy trên Ubuntu thật).
+Báo cáo chi tiêu theo dự án/tháng · ủy quyền duyệt khi vắng · ký số bằng chứng thư CA (PAdES) nếu cần giá trị pháp lý bên ngoài · triển khai thật (cần máy chủ, tên miền, SMTP; bộ triển khai đã sẵn, chưa chạy trên Ubuntu thật).
