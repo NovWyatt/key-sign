@@ -36,4 +36,23 @@ class ProposalApproval extends Model
     {
         return $this->belongsTo(User::class, 'actor_id');
     }
+
+    /**
+     * Người được ký thay (theo snapshot lúc ký), null nếu người thực hiện tự ký bằng quyền của mình.
+     *
+     * @return ?array{id: int, name: string, email: string, position: ?string}
+     */
+    public function onBehalfOf(): ?array
+    {
+        return $this->snapshot['on_behalf_of'] ?? null;
+    }
+
+    /** "Tên" hoặc "Tên (thay mặt Người vắng)", đúng như lúc ký dù sau này tài khoản có đổi tên. */
+    public function signerLabel(): string
+    {
+        $name = $this->snapshot['actor']['name'];
+        $principal = $this->onBehalfOf();
+
+        return $principal === null ? $name : "{$name} (thay mặt {$principal['name']})";
+    }
 }

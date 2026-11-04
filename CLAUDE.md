@@ -12,7 +12,7 @@ Laravel 13 (PHP 8.3) · Filament 5 (Livewire) · PostgreSQL 18 · PHPUnit 12. H�
   `C:\Users\Wyatt\Larabox\bin\postgresql\postgresql-18.3.2\bin\pg_ctl.exe start -D C:\Users\Wyatt\Larabox\data\postgresql\data-18.3.2 -l C:\Users\Wyatt\Larabox\logs\postgresql.log`
   nhưng nếu bật từ shell của Claude thì nó chết theo shell đó (đã xảy ra 2026-10-31; dữ liệu vẫn nguyên nhờ crash recovery).
 - Database `key_sign` (dev) và `key_sign_test` (test, `phpunit.xml` trỏ tới), role `key_sign`; mật khẩu trong `.env`.
-- `php artisan migrate --seed` · `php artisan db:seed --class=DemoSeeder` (8 tài khoản `…@demo.test`, mật khẩu `DEMO_PASSWORD` trong `.env`) · `php artisan serve` · `php artisan test` · `php vendor/bin/pint`
+- `php artisan migrate --seed` · `php artisan db:seed --class=DemoSeeder` (8 tài khoản `…@demo.test`, mật khẩu `DEMO_PASSWORD` trong `.env`; tự gọi `DemoExtrasSeeder`: phiếu 4 tháng trước + ủy quyền Hà → Dung) · `php artisan serve` · `php artisan test` · `php vendor/bin/pint`
 - `.claude/launch.json` có cấu hình `key-sign` để mở bằng trình duyệt tích hợp.
 - `php` chỉ có trong PATH của PowerShell/cmd (shim Larabox), Bash không thấy.
 - Cache Composer đặt ở `D:\Repo\.cache` (ổ C chỉ dành cho Windows): `$env:COMPOSER_CACHE_DIR='D:\Repo\.cache\composer'`.
@@ -38,6 +38,15 @@ Laravel 13 (PHP 8.3) · Filament 5 (Livewire) · PostgreSQL 18 · PHPUnit 12. H�
   - Nội dung lấy từ snapshot của dòng nhật ký mới nhất (`App\Support\ProposalDocument::asOf`), không lấy từ bảng `proposals`.
   - QR trỏ tới `/kiem-tra/{hash}` (`VerifyPrintController`): trang công khai, giới hạn số lần gọi; dựng lại đúng nội dung đó từ mã băm và cho biết bản in khớp, đã cũ, hay nhật ký bị sửa.
   - Số tiền bằng chữ: `Money::words()` đọc "lẻ" (105 → một trăm lẻ năm), "nghìn", "mốt/tư/lăm".
+- Ủy quyền duyệt khi vắng (`approval_delegations`, `App\Services\ApprovalDelegations` tạo/thu hồi, màn hình `ApprovalDelegationResource`):
+  - Ngày tính theo lịch Việt Nam (`ApprovalDelegation::today()`), cả hai đầu; không sửa/xóa, chỉ thu hồi.
+  - `ApprovalDelegation::delegatorIdsFor($user)` (truy vấn con, một bước, không bắc cầu) được ghép vào `scopeAwaitingDecisionBy`/`scopeVisibleTo`.
+  - `Proposal::authorityFor($actor)` chọn ký bằng quyền của ai (mình trước, rồi người ủy quyền); `signersThisRound()` gom cả người bấm lẫn người được ký thay để áp `KEY_SIGN_DISTINCT_APPROVERS`.
+  - Ký thay thì `ApprovalLog::record(..., $onBehalfOf)` thêm khóa `on_behalf_of` vào snapshot (chỉ khi có, để snapshot cũ băm lại vẫn khớp); hiển thị qua `ProposalApproval::signerLabel()`.
+  - Ai từng thao tác trên phiếu (actor trong nhật ký) luôn xem lại được phiếu đó.
+- Báo cáo chi tiêu (`App\Services\SpendingReport`, trang `SpendingReportPage`, Excel `SpendingReportXlsx` qua route `filament.admin.reports.spending.xlsx`, thẻ `OverviewStats` trên bảng điều khiển):
+  - Luôn đi qua `Proposal::visibleTo`. Tháng theo `decided_at` đổi sang giờ Việt Nam trong SQL; lọc năm bằng mốc UTC để dùng được chỉ mục.
+  - Excel bằng openspout (đã khai báo trong `composer.json`), số tiền là số nguyên kèm định dạng `#,##0`, ngày là ô ngày thật; không dùng CSV.
 
 ## Quy tắc duyệt
 
@@ -46,6 +55,7 @@ Số cấp lấy từ bảng `approval_rules` qua `ApprovalRule::levelsFor()`: m
 Mặc định Claude chọn khi Wyatt giao "làm hết" (chưa được xác nhận riêng):
 - Bị trả về thì nộp lại và duyệt lại từ cấp 1, số cấp tính lại theo số tiền mới.
 - Người lập không tự duyệt; một người không duyệt hai cấp trong cùng lượt (`KEY_SIGN_DISTINCT_APPROVERS`).
+- Ủy quyền: người ký thay duyệt ở mọi cấp/dự án của người vắng, người vắng vẫn duyệt được; tối đa 90 ngày; mỗi người vắng một ủy quyền tại một thời điểm; người đang vắng không nhận ký thay. Quyền của một người (dù tự ký hay ký thay) chỉ dùng một lần mỗi lượt; người lập không duyệt phiếu mình qua người ký thay.
 - "Chữ ký số" là chữ ký điện tử nội bộ (2FA + mã TOTP khi ký + nhật ký băm), chưa dùng chứng thư số CA.
 
 ## Quy ước và an toàn
@@ -71,7 +81,11 @@ Mặc định Claude chọn khi Wyatt giao "làm hết" (chưa được xác nh�
 - dompdf không ngắt trang giữa một ô bảng: chữ dài trong `<td>` bị đẩy sang trang sau rồi **cắt mất**. Văn bản dài (mô tả) phải nằm trong `<div>`, không trong bảng. Đổi mẫu PDF thì thử lại với mô tả 5000 ký tự; phiếu 4 cấp nên vừa một trang A4.
 - `composer` của Larabox chạy qua cmd nên mất ký tự `^` trong ràng buộc phiên bản: dùng `~` (ví dụ `"dompdf/dompdf:~3.1"`). `composer require` ở đây có thể mất hơn 5 phút.
 - Pane trình duyệt tích hợp không xem được PDF (coi là file tải về và bật hộp thoại lưu cho Wyatt): kiểm tra route PDF bằng `fetch` trong trang. Trình xem PDF của Chromium thật hiển thị được cả với CSP chung (`object-src 'none'`) lẫn CSP `sandbox` của file báo giá (đã thử 2026-10-31).
+- Seeder lùi đồng hồ (`Carbon::setTestNow`) phải lấy mốc ngày **trước** vòng lặp: bên trong vòng, `now()` đã là giờ giả nên trừ tháng bị cộng dồn (DemoExtrasSeeder từng đẩy phiếu về tận 2025, 2026-11-01).
+- Bash tool trên máy này nuốt một lớp `\` trong heredoc: script Python/PHP có đường dẫn namespace thì viết ra file bằng Write rồi chạy, đừng nhét vào heredoc.
+- Claude không đọc được `DEMO_PASSWORD` trong `.env` (bị chặn vì là mật khẩu) nên không tự đăng nhập pane trình duyệt; giao diện kiểm bằng test Livewire, cần xem tận mắt thì nhờ Wyatt đăng nhập.
+- Widget Filament mặc định tải trễ (lazy) và thống kê tự gọi lại 5 giây một lần: `OverviewStats` tắt cả hai (`$isLazyLoaded = false`, `$pollingInterval = null`).
 
 ## Còn có thể làm
 
-Báo cáo chi tiêu theo dự án/tháng · ủy quyền duyệt khi vắng · ký số bằng chứng thư CA (PAdES) nếu cần giá trị pháp lý bên ngoài · triển khai thật (cần máy chủ, tên miền, SMTP; bộ triển khai đã sẵn, chưa chạy trên Ubuntu thật).
+Ký số bằng chứng thư CA (PAdES) nếu cần giá trị pháp lý bên ngoài (cần mua chứng thư, token/ký từ xa của VNPT/Viettel… và Wyatt quyết định) · triển khai thật (cần máy chủ, tên miền, SMTP; bộ triển khai đã sẵn, chưa chạy trên Ubuntu thật).

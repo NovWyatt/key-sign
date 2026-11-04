@@ -110,6 +110,7 @@
             <td>{{ $step['level'] }}</td>
             <td>
                 {{ $step['name'] ?? '—' }}
+                @if (filled($step['on_behalf_of']))<br><span class="small">thay mặt {{ $step['on_behalf_of'] }}</span>@endif
                 @if (filled($step['position']))<br><span class="muted small">{{ $step['position'] }}</span>@endif
             </td>
             <td class="tone-{{ $step['state'] }}">
@@ -136,6 +137,7 @@
                 <div class="sign-state tone-{{ $step['state'] }}">{{ $signLabel[$step['state']] ?? $step['state'] }}</div>
                 @if (filled($step['name']))
                     <div>{{ $step['name'] }}</div>
+                    @if (filled($step['on_behalf_of']))<div class="small">thay mặt {{ $step['on_behalf_of'] }}</div>@endif
                     @if (filled($step['position']))<div class="muted small">{{ $step['position'] }}</div>@endif
                     <div class="muted small">{{ $step['at'] }}</div>
                 @endif

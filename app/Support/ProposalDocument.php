@@ -21,7 +21,7 @@ final class ProposalDocument
      *     submitted_by: ?string, as_of: string, hash: string,
      *     status: array{tone: string, label: string},
      *     attachments: list<array{name: string, size: string, sha256: string}>,
-     *     steps: list<array{level: int, state: string, name: ?string, position: ?string, at: ?string, signed_with: ?string, comment: ?string}>
+     *     steps: list<array{level: int, state: string, name: ?string, position: ?string, on_behalf_of: ?string, at: ?string, signed_with: ?string, comment: ?string}>
      * }
      */
     public static function asOf(ProposalApproval $entry): array
@@ -48,10 +48,11 @@ final class ProposalDocument
             $decision = $decisions->get($level);
             $steps[] = $decision === null
                 ? ['level' => $level, 'state' => $level === $waitingLevel ? 'current' : ($waitingLevel !== null ? 'waiting' : 'void'),
-                    'name' => null, 'position' => null, 'at' => null, 'signed_with' => null, 'comment' => null]
+                    'name' => null, 'position' => null, 'on_behalf_of' => null, 'at' => null, 'signed_with' => null, 'comment' => null]
                 : ['level' => $level, 'state' => $decision->action->value,
                     'name' => $decision->snapshot['actor']['name'],
                     'position' => $decision->snapshot['actor']['position'] ?? null,
+                    'on_behalf_of' => $decision->onBehalfOf()['name'] ?? null,
                     'at' => self::time($decision),
                     'signed_with' => $decision->snapshot['signed_with'] ?? null,
                     'comment' => $decision->comment];

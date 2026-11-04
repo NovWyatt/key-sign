@@ -109,6 +109,8 @@ class DemoSeeder extends Seeder
         $workflow->reject($plants, $dung, 'Chưa cần thiết trong quý này.');
 
         $this->command->info('Đã tạo 8 tài khoản …@demo.test (mật khẩu: DEMO_PASSWORD trong .env), 3 dự án, 6 phiếu mẫu.');
+
+        $this->call(DemoExtrasSeeder::class);
     }
 
     /** Một trang PDF tối thiểu nhưng hợp lệ (đủ bảng xref) để mở xem được trong trình duyệt. */

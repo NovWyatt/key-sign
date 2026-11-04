@@ -56,7 +56,7 @@ class ProposalInfolist
                         ViewEntry::make('log')
                             ->hiddenLabel()
                             ->state(fn (Proposal $record) => [
-                                'entries' => $record->approvals()->with('actor')->get(),
+                                'entries' => $record->approvals()->get(),
                                 'integrity' => app(ApprovalLog::class)->verify($record),
                             ])
                             ->view('filament.proposals.log'),

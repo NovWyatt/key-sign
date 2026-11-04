@@ -85,7 +85,7 @@ class ViewProposal extends ViewRecord
             ->icon(Heroicon::OutlinedCheckCircle)
             ->color('success')
             ->visible(fn () => $this->proposal()->canBeDecidedBy(auth()->user()))
-            ->modalHeading(fn () => "Ký duyệt cấp {$this->proposal()->current_level}")
+            ->modalHeading(fn () => "Ký duyệt cấp {$this->proposal()->current_level}".$this->onBehalfSuffix())
             ->modalDescription('Nhập mã 6 số đang hiện trong ứng dụng xác thực của bạn. Mã vừa dùng để đăng nhập không dùng lại được, hãy chờ mã mới.')
             ->schema([
                 TextInput::make('code')
@@ -125,7 +125,7 @@ class ViewProposal extends ViewRecord
             ->icon($icon)
             ->color($color)
             ->visible(fn () => $this->proposal()->canBeDecidedBy(auth()->user()))
-            ->modalHeading(fn () => "{$label} phiếu {$this->proposal()->code}")
+            ->modalHeading(fn () => "{$label} phiếu {$this->proposal()->code}".$this->onBehalfSuffix())
             ->schema([
                 Textarea::make('reason')->label($reasonLabel)->required()->minLength(3)->maxLength(1000)->rows(3),
             ])
@@ -193,6 +193,14 @@ class ViewProposal extends ViewRecord
 
         // Tải lại cả trang để menu (số phiếu chờ duyệt) và các nút cập nhật theo trạng thái mới
         $this->redirect(ProposalResource::getUrl('view', ['record' => $this->record]));
+    }
+
+    /** " thay mặt Y" khi người đang xem sẽ ký bằng quyền được ủy quyền, để họ biết trước khi bấm. */
+    private function onBehalfSuffix(): string
+    {
+        $principal = $this->proposal()->authorityFor(auth()->user());
+
+        return $principal === null || $principal->is(auth()->user()) ? '' : " thay mặt {$principal->name}";
     }
 
     private function proposal(): Proposal

@@ -7,7 +7,6 @@ use App\Enums\ProposalStatus;
 use App\Exceptions\ProposalException;
 use App\Models\ApprovalRule;
 use App\Models\Proposal;
-use App\Models\ProposalApproval;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
@@ -152,12 +151,16 @@ final class ProposalWorkflow
             if (! $p->canBeDecidedBy($actor)) {
                 throw new ProposalException("Bạn không phải người duyệt cấp {$p->current_level} của phiếu này.");
             }
-            if (config('key-sign.distinct_approvers') && $this->hasApprovedThisRound($p, $actor)) {
+            if (config('key-sign.distinct_approvers') && $p->signersThisRound()->contains($actor->id)) {
                 throw new ProposalException('Bạn đã duyệt một cấp trước của phiếu này. Mỗi cấp phải do một người khác duyệt.');
             }
 
+            // Ký bằng quyền của chính mình, hoặc thay mặt người đang ủy quyền cho mình
+            $principal = $p->authorityFor($actor)
+                ?? throw new ProposalException('Người bạn được ủy quyền ký thay đã duyệt một cấp trước của phiếu này. Mỗi cấp phải do một người khác duyệt.');
+
             $level = $p->current_level;
-            $this->log->record($p, $action, $actor, $level, $comment, $signedWith);
+            $this->log->record($p, $action, $actor, $level, $comment, $signedWith, $principal->is($actor) ? null : $principal);
 
             $p->forceFill(match (true) {
                 $action === ApprovalAction::Approved && $level < $p->required_levels => [
@@ -176,16 +179,6 @@ final class ProposalWorkflow
 
             return $p;
         });
-    }
-
-    private function hasApprovedThisRound(Proposal $p, User $actor): bool
-    {
-        return ProposalApproval::query()
-            ->where('proposal_id', $p->id)
-            ->where('round', $p->round)
-            ->where('action', ApprovalAction::Approved->value)
-            ->where('actor_id', $actor->id)
-            ->exists();
     }
 
     private function lock(Proposal $proposal): Proposal

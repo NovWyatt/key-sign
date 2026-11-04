@@ -84,6 +84,7 @@
                             <strong>{{ $stateLabel[$step['state']] ?? $step['state'] }}</strong>
                             @if (filled($step['name']))
                                 · {{ $step['name'] }}@if (filled($step['position'])) ({{ $step['position'] }})@endif
+                                @if (filled($step['on_behalf_of']))<br>thay mặt {{ $step['on_behalf_of'] }}@endif
                                 <br><span class="muted">{{ $step['at'] }}@if ($step['signed_with'] === 'totp') · ký bằng mã xác thực @endif</span>
                             @endif
                             @if (filled($step['comment']))

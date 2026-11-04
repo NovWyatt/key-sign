@@ -41,7 +41,7 @@
                         <td style="white-space: nowrap;">{{ $entry->created_at->clone()->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i:s') }}</td>
                         <td><x-filament::badge :color="$entry->action->getColor()">{{ $entry->action->getLabel() }}</x-filament::badge></td>
                         <td>{{ $entry->level ? 'Cấp '.$entry->level : '—' }}</td>
-                        <td>{{ $entry->actor->name }}</td>
+                        <td>{{ $entry->signerLabel() }}</td>
                         <td style="white-space: pre-line;">{{ $entry->comment }}</td>
                         <td>{{ ($entry->snapshot['signed_with'] ?? null) === 'totp' ? 'Mã xác thực' : 'Phiên đăng nhập' }}</td>
                         <td><code title="{{ $entry->hash }}">{{ substr($entry->hash, 0, 12) }}…</code></td>

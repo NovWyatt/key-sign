@@ -16,6 +16,7 @@ class ProposalMailNotification extends Notification implements ShouldQueue
         private readonly string $title,
         private readonly string $body,
         private readonly string $url,
+        private readonly string $actionLabel = 'Xem phiếu',
     ) {
         $this->afterCommit();
     }
@@ -32,7 +33,7 @@ class ProposalMailNotification extends Notification implements ShouldQueue
             ->greeting('Xin chào '.$notifiable->name.',')
             ->line($this->title)
             ->line($this->body)
-            ->action('Xem phiếu', $this->url)
+            ->action($this->actionLabel, $this->url)
             ->salutation('Hệ thống '.config('app.name'));
     }
 }

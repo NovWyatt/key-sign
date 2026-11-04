@@ -5,6 +5,7 @@ namespace App\Providers\Filament;
 use App\Filament\InitialsAvatarProvider;
 use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\ProposalPdfController;
+use App\Http\Controllers\SpendingReportExportController;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\FontProviders\LocalFontProvider;
 use Filament\Http\Middleware\Authenticate;
@@ -50,6 +51,7 @@ class AdminPanelProvider extends PanelProvider
             ->authenticatedRoutes(function () {
                 Route::get('tep/{attachment}', AttachmentController::class)->name('attachments.show');
                 Route::get('phieu/{proposal}/pdf', ProposalPdfController::class)->name('proposals.pdf');
+                Route::get('bao-cao-chi-tieu/excel', SpendingReportExportController::class)->name('reports.spending.xlsx');
             })
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')

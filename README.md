@@ -22,6 +22,16 @@ Ngưỡng nằm trong màn hình **Quản trị › Ngưỡng duyệt**, sửa �
    - Ai cầm bản in (ví dụ kế toán) quét QR là mở được trang kiểm tra, không cần tài khoản.
    - Trang cho biết bản in có khớp hệ thống không và có phải bản mới nhất không. Nó chỉ hiện đúng những gì đã in trên giấy.
    - Muốn in tên công ty ở đầu phiếu thì đặt `KEY_SIGN_ORGANIZATION` trong `.env`.
+5. **Ủy quyền khi vắng:** người duyệt nghỉ phép hoặc đi công tác vào **Ủy quyền duyệt › Ủy quyền ký thay**, chọn người ký thay và khoảng ngày (tối đa 90 ngày).
+   - Trong những ngày đó, người ký thay thấy các phiếu đang chờ người vắng trong tab **Chờ tôi duyệt** và được báo khi có phiếu mới. Họ duyệt ở mọi cấp, mọi dự án người vắng phụ trách.
+   - Người ký thay dùng mã xác thực của chính họ. Nhật ký, bản PDF và trang kiểm tra ghi "X (thay mặt Y)".
+   - Người vắng vẫn tự duyệt được, ai duyệt trước thì tính. Về sớm thì bấm **Thu hồi**; người ký thay cũng bấm Thu hồi được để từ chối nhận.
+   - Ủy quyền không chuyển tiếp: người ký thay không ủy quyền lại phần quyền nhận được. Quy tắc tách quyền tính theo cả người bấm lẫn người được ký thay: quyền của một người chỉ dùng được một lần trong mỗi lượt duyệt.
+   - Quản trị viên tạo hộ được cho người vắng.
+6. **Báo cáo chi tiêu:** menu **Báo cáo chi tiêu** cho biết tiền đã duyệt theo dự án và tháng (tính theo ngày duyệt xong, giờ Việt Nam), theo loại đề xuất, số phiếu đang chờ và bị từ chối.
+   - Lọc theo năm và dự án. Mỗi người chỉ thấy số của những phiếu mình được xem.
+   - **Xuất Excel** tạo file 3 trang tính: theo dự án, theo loại, và danh sách từng phiếu (mã, ngày duyệt, số tiền) để kế toán đối chiếu.
+   - Bảng điều khiển có thẻ số liệu: số phiếu chờ bạn duyệt, phiếu của bạn đang chờ, tiền đã duyệt tháng này, ủy quyền đang có hiệu lực.
 
 **Quản trị viên** quản lý dự án (ai được lập phiếu), tài khoản, người duyệt từng cấp và ngưỡng duyệt.
 - Người duyệt để trống dự án là **dùng chung toàn công ty**.
@@ -32,7 +42,7 @@ Ngưỡng nằm trong màn hình **Quản trị › Ngưỡng duyệt**, sửa �
 
 - **2FA bắt buộc:** mọi tài khoản phải cài ứng dụng xác thực (Google/Microsoft Authenticator) ngay lần đăng nhập đầu.
 - **Ký duyệt bằng mã mới:** mã đã dùng không dùng lại được.
-- **Tách quyền:** người lập không tự duyệt; một người không duyệt hai cấp của cùng một phiếu.
+- **Tách quyền:** người lập không tự duyệt, kể cả qua người ký thay; một người không duyệt hai cấp của cùng một phiếu, dù tự ký hay ký thay.
 - **Khóa sau khi nộp:** nội dung và file báo giá bị khóa khi phiếu đã nộp.
 - **Nhật ký chỉ ghi thêm:** database chặn sửa/xóa. Trên máy chủ, app chạy bằng một role PostgreSQL không có quyền sửa/xóa nhật ký và không tắt được trigger. Mỗi dòng lưu nội dung phiếu và SHA-256 từng file lúc ký, nối chuỗi băm với dòng trước. `php artisan approvals:verify` (tự chạy 2h sáng) phát hiện mọi chỉnh sửa.
 - **Bản in kiểm tra được:** QR mang mã băm của dòng nhật ký lúc in. Sửa số tiền hay tên người ký trên giấy thì không khớp trang kiểm tra; phiếu đã có thay đổi sau lúc in thì trang báo bản in đã cũ.
@@ -53,7 +63,7 @@ php artisan db:seed --class=DemoSeeder
 php artisan serve
 ```
 
-Mở http://127.0.0.1:8000. `DemoSeeder` tạo 3 chung cư, 6 phiếu ở đủ trạng thái và 8 tài khoản `…@demo.test`; mật khẩu chung là `DEMO_PASSWORD` trong `.env`.
+Mở http://127.0.0.1:8000. `DemoSeeder` tạo 3 chung cư, 8 tài khoản `…@demo.test` (mật khẩu chung là `DEMO_PASSWORD` trong `.env`), 6 phiếu ở đủ trạng thái, 8 phiếu đã kết thúc ở 4 tháng trước (cho báo cáo) và một ủy quyền: Vũ Thị Hà nghỉ phép 7 ngày, Phạm Thu Dung ký thay cấp 3. Database demo tạo trước khi có phần này thì chạy thêm `php artisan db:seed --class=DemoExtrasSeeder`.
 
 | Tài khoản | Vai trò |
 |---|---|
@@ -61,9 +71,9 @@ Mở http://127.0.0.1:8000. `DemoSeeder` tạo 3 chung cư, 6 phiếu ở đủ 
 | `an@demo.test` | Lập phiếu (Sunrise Tower, Lotus Residence) |
 | `binh@demo.test` | Lập phiếu (Green Park, Lotus Residence) |
 | `cuong@demo.test` | Duyệt cấp 1 riêng của Sunrise Tower |
-| `dung@demo.test` | Duyệt cấp 1 (chung) |
+| `dung@demo.test` | Duyệt cấp 1 (chung); 7 ngày sau khi seed thì ký thay cấp 3 cho Hà |
 | `duc@demo.test` | Duyệt cấp 2 |
-| `ha@demo.test` | Duyệt cấp 3 |
+| `ha@demo.test` | Duyệt cấp 3 (đang nghỉ phép, ủy quyền cho Dung) |
 | `hung@demo.test` | Duyệt cấp 4 |
 
 Kiểm thử (cần database `key_sign_test`, xem `phpunit.xml`; test tách quyền database cần thêm role `key_sign_runtime_test`, cách tạo ghi trong `tests/Feature/DeploymentTest.php`, thiếu thì test đó tự bỏ qua):

@@ -20,6 +20,7 @@ final class ApprovalLog
      * không lấy chung một prev_hash (unique index (proposal_id, prev_hash) là chốt cuối).
      *
      * @param  string  $signedWith  'totp' khi người duyệt nhập mã xác thực, 'session' khi chỉ dựa vào phiên đăng nhập
+     * @param  ?User  $onBehalfOf  người vắng mà $actor ký thay theo ủy quyền; null khi tự ký
      */
     public function record(
         Proposal $proposal,
@@ -28,6 +29,7 @@ final class ApprovalLog
         ?int $level = null,
         ?string $comment = null,
         string $signedWith = 'session',
+        ?User $onBehalfOf = null,
     ): ProposalApproval {
         $proposal->loadMissing(['project', 'requester']);
         $comment = filled($comment) ? trim($comment) : null;
@@ -65,6 +67,16 @@ final class ApprovalLog
             ],
             'signed_with' => $signedWith,
         ];
+
+        // Chỉ thêm khóa khi ký thay: snapshot của các dòng cũ giữ nguyên dạng nên vẫn băm lại khớp
+        if ($onBehalfOf !== null) {
+            $snapshot['on_behalf_of'] = [
+                'id' => $onBehalfOf->id,
+                'name' => $onBehalfOf->name,
+                'email' => $onBehalfOf->email,
+                'position' => $onBehalfOf->position,
+            ];
+        }
 
         $contentHash = self::contentHash($snapshot);
         $previous = ProposalApproval::query()->where('proposal_id', $proposal->id)->orderByDesc('id')->value('hash');

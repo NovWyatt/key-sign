@@ -4,8 +4,10 @@ namespace App\Support;
 
 use App\Enums\ApprovalAction;
 use App\Enums\ProposalStatus;
+use App\Models\ApprovalDelegation;
 use App\Models\ApprovalRule;
 use App\Models\Proposal;
+use App\Models\User;
 use InvalidArgumentException;
 
 /** Dựng chuỗi các cấp duyệt của một phiếu (ai đã duyệt, đang chờ ai, còn cấp nào) cho màn hình chi tiết. */
@@ -23,7 +25,7 @@ final class ProposalProgress
             return self::preview($proposal);
         }
 
-        $decisions = $proposal->approvals()->with('actor')
+        $decisions = $proposal->approvals()
             ->where('round', $proposal->round)
             ->whereIn('action', array_map(fn (ApprovalAction $a) => $a->value, array_filter(ApprovalAction::cases(), fn (ApprovalAction $a) => $a->isDecision())))
             ->get()
@@ -37,7 +39,7 @@ final class ProposalProgress
                 $decision !== null => [
                     'level' => $level,
                     'state' => $decision->action->value, // approved | rejected | returned
-                    'who' => $decision->actor->name.($decision->actor->position ? " ({$decision->actor->position})" : ''),
+                    'who' => $decision->signerLabel().(filled($decision->snapshot['actor']['position'] ?? null) ? " · {$decision->snapshot['actor']['position']}" : ''),
                     'missing' => false,
                     'at' => $decision->created_at->clone()->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i'),
                     'comment' => $decision->comment,
@@ -69,7 +71,9 @@ final class ProposalProgress
 
     private static function step(Proposal $proposal, int $level, string $state): array
     {
-        $names = $proposal->project->approverUsers($level)->pluck('name');
+        $approvers = $proposal->project->approverUsers($level);
+        $covering = ApprovalDelegation::activeDelegatesOf($approvers->pluck('id'));
+        $names = $approvers->map(fn (User $u) => $covering->has($u->id) ? "{$u->name} (vắng, {$covering[$u->id]->name} ký thay)" : $u->name);
 
         return [
             'level' => $level,
